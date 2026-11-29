@@ -1,0 +1,46 @@
+# Makes the API from every database and publishes it. Hourly, since a
+# repository's own token cannot start another's workflow; by hand to see a
+# merge at once.
+name: Publish
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo test --locked
+      - name: Fetch the databases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/fetch.sh "$GITHUB_REPOSITORY_OWNER" databases
+      - run: cargo run --release --locked -- databases site
+      - run: du -sh site && find site -type f | wc -l
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+          retention-days: 1
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -1,0 +1,236 @@
+//! Makes the API of every emulator's compatibility database:
+//! `hub DATABASES OUT`. DATABASES has a folder for each, and OUT is served
+//! as `/hub/`.
+#![forbid(unsafe_code)]
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+use std::process::ExitCode;
+
+use forge_lab::api::{Detail, Entry, Everything, Result as Found, Summary};
+use forge_lab::data::{self, Database};
+use forge_lab::report::Stage;
+use serde::Serialize;
+
+/// The most results shown of a title. All of them stay in the database.
+const RESULTS: usize = 20;
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let [databases, out] = &args[..] else {
+        eprintln!("usage: hub DATABASES OUT");
+        return ExitCode::from(2);
+    };
+    match run(Path::new(databases), Path::new(out)) {
+        Ok(text) => {
+            println!("{text}");
+            ExitCode::SUCCESS
+        }
+        Err(why) => {
+            eprintln!("{why}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(databases: &Path, out: &Path) -> Result<String, String> {
+    let mut folders = Vec::new();
+    for entry in fs::read_dir(databases).map_err(|e| format!("{}: {e}", databases.display()))? {
+        let path = entry.map_err(|e| e.to_string())?.path();
+        if path.join("emulator.json").is_file() {
+            folders.push(path);
+        }
+    }
+    folders.sort();
+    let mut all = BTreeMap::new();
+    for folder in folders {
+        // One emulator's bad database does not take the others down, but
+        // it must not go unseen either: the run fails, and what was
+        // published last stays.
+        let db = data::load(&folder)
+            .map_err(|wrong| format!("{}:\n{}", folder.display(), wrong.join("\n")))?;
+        let id = db.emulator.id.clone();
+        if all.insert(id.clone(), everything(&db)).is_some() {
+            return Err(format!("{}: another database is about {id}", folder.display()));
+        }
+    }
+    let all: Vec<Everything> = all.into_values().collect();
+    let api = out.join("api/v1");
+    for e in &all {
+        let dir = api.join(&e.summary.emulator.id);
+        for title in &e.titles {
+            write(&dir.join("titles").join(format!("{}.json", title.entry.id)), title)?;
+        }
+        write(&dir.join("titles.json"), &e.titles.iter().map(|t| &t.entry).collect::<Vec<_>>())?;
+    }
+    write(&api.join("emulators.json"), &all.iter().map(|e| &e.summary).collect::<Vec<_>>())?;
+    write(&api.join("site.json"), &all)?;
+    let index = "<!doctype html><meta charset=\"utf-8\"><title>emuforge hub</title><h1>emuforge hub</h1><p>Start with <a href=\"api/v1/emulators.json\">api/v1/emulators.json</a>. The files are described in <a href=\"https://github.com/emuforge/forge/blob/main/src/api.rs\">forge</a>.</p>";
+    fs::write(out.join("index.html"), index).map_err(|e| e.to_string())?;
+    let titles: usize = all.iter().map(|e| e.titles.len()).sum();
+    Ok(format!("{} emulators, {titles} titles", all.len()))
+}
+
+fn write(path: &Path, value: &impl Serialize) -> Result<(), String> {
+    let fail = |e: String| format!("{}: {e}", path.display());
+    let text = serde_json::to_vec(value).map_err(|e| fail(e.to_string()))?;
+    let dir = path.parent().unwrap_or(path);
+    fs::create_dir_all(dir).and_then(|()| fs::write(path, text)).map_err(|e| fail(e.to_string()))
+}
+
+fn everything(db: &Database) -> Everything {
+    let mut results: BTreeMap<&str, Vec<Found>> = BTreeMap::new();
+    for batch in db.batches.iter().rev() {
+        for run in &batch.runs {
+            results.entry(&run.title).or_default().push(Found {
+                batch: batch.id.clone(),
+                date: batch.date.clone(),
+                commit: batch.commit.clone(),
+                host: batch.host.clone(),
+                run: run.clone(),
+            });
+        }
+    }
+    let mut pictures: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    let shown = db.shown();
+    for batch in db.batches.iter().rev() {
+        for run in &batch.runs {
+            let folder = run.folder();
+            if run.pictures > 0 && shown.get(&folder).is_some_and(|(b, _)| b.id == batch.id) {
+                let of_run =
+                    (0..run.pictures).map(|n| format!("{}media/{folder}/{n}", db.emulator.media));
+                pictures.entry(&run.title).or_default().extend(of_run);
+            }
+        }
+    }
+    let mut titles: Vec<Detail> = db
+        .titles
+        .values()
+        .map(|title| {
+            let results = results.remove(title.id.as_str()).unwrap_or_default();
+            let pictures = pictures.remove(title.id.as_str()).unwrap_or_default();
+            let newest = results.first().map(|r| &r.run);
+            let entry = Entry {
+                id: title.id.clone(),
+                name: title.name.clone(),
+                aliases: title.aliases.clone(),
+                publisher: title.publisher.clone(),
+                stage: stage(&results),
+                outcome: newest.map(|run| run.outcome),
+                reason: newest.map(|run| run.reason.clone()).unwrap_or_default(),
+                broke: broke(&results),
+                // The middle one: the first is often a logo, and the last
+                // often a menu or a fade.
+                picture: pictures.get(pictures.len() / 2).cloned(),
+            };
+            Detail { entry, pictures, results: results.into_iter().take(RESULTS).collect() }
+        })
+        .collect();
+    titles.sort_by_key(|t| (t.entry.name.to_lowercase(), t.entry.id.clone()));
+    let count = |test: fn(&Entry) -> bool| titles.iter().filter(|t| test(&t.entry)).count();
+    let newest = db.batches.last();
+    let summary = Summary {
+        emulator: db.emulator.clone(),
+        titles: titles.len(),
+        tested: count(|e| e.stage.is_some()),
+        lasted: count(|e| {
+            e.stage > Some(Stage::Nothing)
+                && e.outcome == Some(forge_lab::report::Outcome::Running)
+                && !e.broke
+        }),
+        broke: count(|e| e.broke),
+        batches: db.batches.len(),
+        updated: newest.map(|b| b.date.clone()),
+        commit: newest.map(|b| b.commit.clone()),
+    };
+    Everything { summary, titles }
+}
+
+/// Whether the newest run did worse than the one before it of the same
+/// release, backend and kind of host. `results` has the newest first.
+fn broke(results: &[Found]) -> bool {
+    let Some((newest, older)) = results.split_first() else { return false };
+    let before = older.iter().find(|r| {
+        r.run.folder() == newest.run.folder()
+            && r.run.backend == newest.run.backend
+            && (&r.host.os, &r.host.arch) == (&newest.host.os, &newest.host.arch)
+    });
+    before.is_some_and(|r| newest.run.broke_since(&r.run))
+}
+
+/// How far a title gets: the furthest of its runs, since one nobody watched
+/// never says more than that there is a picture. A title that broke is
+/// where its newest run says.
+fn stage(results: &[Found]) -> Option<Stage> {
+    if broke(results) {
+        return results.first().map(|r| r.run.stage);
+    }
+    results.iter().map(|r| r.run.stage).max()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use forge_lab::data::{Host, Run};
+    use forge_lab::report::{Outcome, Who};
+
+    fn found(stage: Stage, outcome: Outcome) -> Found {
+        Found {
+            batch: "b".into(),
+            date: "2026-01-01".into(),
+            commit: "0123456789ab".into(),
+            host: Host {
+                os: "linux".into(),
+                arch: "x86_64".into(),
+                cpu: String::new(),
+                gpu: String::new(),
+            },
+            run: Run {
+                title: "1".into(),
+                release: "1".into(),
+                backend: "kvm".into(),
+                method: Who::Unattended,
+                stage,
+                outcome,
+                reason: String::new(),
+                seconds: 45.0,
+                first_picture: None,
+                scenes: 1,
+                control: None,
+                vouched: None,
+                pictures: 0,
+            },
+        }
+    }
+
+    #[test]
+    fn a_run_nobody_watched_does_not_lower_what_an_agent_reached() {
+        let sweep = found(Stage::Picture, Outcome::Running);
+        let agent = found(Stage::InGame, Outcome::Running);
+        assert_eq!(stage(&[sweep.clone(), agent.clone()]), Some(Stage::InGame));
+        assert_eq!(stage(&[agent, sweep]), Some(Stage::InGame));
+        assert_eq!(stage(&[]), None);
+    }
+
+    #[test]
+    fn a_title_that_broke_is_where_its_newest_run_says() {
+        let fine = found(Stage::InGame, Outcome::Running);
+        let black = found(Stage::Nothing, Outcome::Running);
+        let fatal = found(Stage::Picture, Outcome::Fatal);
+        assert_eq!(stage(&[black, fine.clone()]), Some(Stage::Nothing));
+        assert!(broke(&[fatal.clone(), fine.clone()]));
+        assert!(!broke(&[fine, fatal.clone()]) && !broke(&[fatal]));
+    }
+
+    #[test]
+    fn another_kind_of_host_is_not_compared() {
+        let fine = found(Stage::Picture, Outcome::Running);
+        let mut other = found(Stage::Nothing, Outcome::Fatal);
+        other.host.arch = "aarch64".into();
+        assert!(!broke(&[other, fine.clone()]));
+        let mut translator = found(Stage::Nothing, Outcome::Fatal);
+        translator.run.backend = "x64".into();
+        assert!(!broke(&[translator, fine]));
+    }
+}
