@@ -98,8 +98,8 @@ fn everything(db: &Database) -> Everything {
         for run in &batch.runs {
             let folder = run.folder();
             if run.pictures > 0 && shown.get(&folder).is_some_and(|(b, _)| b.id == batch.id) {
-                let of_run =
-                    (0..run.pictures).map(|n| format!("{}media/{folder}/{n}", db.emulator.media));
+                let of_run = data::chosen(run.pictures.into())
+                    .map(|n| format!("{}media/{folder}/{n}", db.emulator.media));
                 pictures.entry(&run.title).or_default().extend(of_run);
             }
         }
@@ -120,9 +120,8 @@ fn everything(db: &Database) -> Everything {
                 outcome: newest.map(|run| run.outcome),
                 reason: newest.map(|run| run.reason.clone()).unwrap_or_default(),
                 broke: broke(&results),
-                // The middle one: the first is often a logo, and the last
-                // often a menu or a fade.
-                picture: pictures.get(pictures.len() / 2).cloned(),
+                // The newest release's first one. They are chosen from the middle.
+                picture: pictures.first().cloned(),
             };
             Detail { entry, pictures, results: results.into_iter().take(RESULTS).collect() }
         })
