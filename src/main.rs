@@ -123,7 +123,8 @@ fn everything(db: &Database) -> Everything {
                 // The newest release's first one. They are chosen from the middle.
                 picture: pictures.first().cloned(),
             };
-            Detail { entry, pictures, results: results.into_iter().take(RESULTS).collect() }
+            let results = results.into_iter().take(RESULTS).collect();
+            Detail { entry, known: title.known.clone(), pictures, results }
         })
         .collect();
     titles.sort_by_key(|t| (t.entry.name.to_lowercase(), t.entry.id.clone()));
