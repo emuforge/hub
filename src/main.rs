@@ -159,9 +159,9 @@ fn broke(results: &[Found]) -> bool {
     before.is_some_and(|r| newest.run.broke_since(&r.run))
 }
 
-/// How far a title gets: the furthest of its runs, since one nobody watched
-/// never says more than that there is a picture. A title that broke is
-/// where its newest run says.
+/// How far a title gets: the furthest of its runs, since not every run
+/// measures its controls, or has somebody who saw its game. A title that
+/// broke is where its newest run says.
 fn stage(results: &[Found]) -> Option<Stage> {
     if broke(results) {
         return results.first().map(|r| r.run.stage);
@@ -199,6 +199,7 @@ mod tests {
                 scenes: 1,
                 control: None,
                 vouched: None,
+                movie: None,
                 pictures: 0,
             },
         }

@@ -17,9 +17,9 @@ The API is at <https://emuforge.org/hub/api/v1/emulators.json>.
 
 ## What it works out
 
-- **How far a title gets** is the furthest any of its runs got. A run nobody
-  watched never says more than `picture`, so it does not lower what an agent
-  or a person reached.
+- **How far a title gets** is the furthest any of its runs got. Not every run
+  measures its controls or has somebody who saw its game, so a later run
+  that says less does not lower it.
 - **A title broke** when its newest run lost its picture or ended early, and
   the run before it did not. Only runs of the same release, backend and
   kind of host are compared. It is a reason to run the title again, not a
