@@ -92,15 +92,16 @@ fn everything(db: &Database) -> Everything {
             });
         }
     }
-    let mut pictures: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    let mut pictures: BTreeMap<&str, Vec<Release>> = BTreeMap::new();
     let shown = db.shown();
     for batch in db.batches.iter().rev() {
         for run in &batch.runs {
             let folder = run.folder();
             if run.pictures > 0 && shown.get(&folder).is_some_and(|(b, _)| b.id == batch.id) {
                 let of_run = data::chosen(run.pictures.into())
-                    .map(|n| format!("{}media/{folder}/{n}", db.emulator.media));
-                pictures.entry(&run.title).or_default().extend(of_run);
+                    .map(|n| format!("{}media/{folder}/{n}", db.emulator.media))
+                    .collect();
+                pictures.entry(&run.title).or_default().push((folder, of_run));
             }
         }
     }
@@ -110,6 +111,7 @@ fn everything(db: &Database) -> Everything {
         .map(|title| {
             let results = results.remove(title.id.as_str()).unwrap_or_default();
             let pictures = pictures.remove(title.id.as_str()).unwrap_or_default();
+            let pictures = of_one_release(&results, pictures);
             let newest = results.first().map(|r| &r.run);
             let entry = Entry {
                 id: title.id.clone(),
@@ -120,7 +122,7 @@ fn everything(db: &Database) -> Everything {
                 outcome: newest.map(|run| run.outcome),
                 reason: newest.map(|run| run.reason.clone()).unwrap_or_default(),
                 broke: broke(&results),
-                // The newest release's first one. They are chosen from the middle.
+                // The first one that the title's page shows.
                 picture: pictures.first().cloned(),
             };
             let results = results.into_iter().take(RESULTS).collect();
@@ -145,6 +147,20 @@ fn everything(db: &Database) -> Everything {
         commit: newest.map(|b| b.commit.clone()),
     };
     Everything { summary, titles }
+}
+
+/// A release's folder, and its pictures.
+type Release = (String, Vec<String>);
+
+/// The pictures of the release that got furthest, or else of the first one here. Releases of a
+/// title mostly look the same, so the pictures of all of them looked like the same ones twice.
+fn of_one_release(results: &[Found], releases: Vec<Release>) -> Vec<String> {
+    let furthest = |(folder, _): &Release| {
+        results.iter().filter(|r| r.run.folder() == *folder).map(|r| r.run.stage).max()
+    };
+    // The last of several that are equal would win.
+    let best = releases.into_iter().rev().max_by_key(furthest);
+    best.map(|(_, pictures)| pictures).unwrap_or_default()
 }
 
 /// Whether the newest run did worse than the one before it of the same
@@ -222,6 +238,34 @@ mod tests {
         assert_eq!(stage(&[black, fine.clone()]), Some(Stage::Nothing));
         assert!(broke(&[fatal.clone(), fine.clone()]));
         assert!(!broke(&[fine, fatal.clone()]) && !broke(&[fatal]));
+    }
+
+    #[test]
+    fn a_title_has_the_pictures_of_the_release_that_got_furthest_and_of_no_other() {
+        let run = |release: &str, stage| {
+            let mut found = found(stage, Outcome::Running);
+            found.run.release = release.into();
+            found
+        };
+        // The newest run of the second release says less than its older one.
+        let results = [
+            run("a", Stage::Responds),
+            run("b", Stage::Picture),
+            run("c", Stage::Responds),
+            run("b", Stage::InGame),
+        ];
+        let shown = |names: &[&str]| {
+            let releases = names.iter().map(|name| {
+                (
+                    run(name, Stage::Nothing).run.folder(),
+                    vec![format!("{name}0"), format!("{name}1")],
+                )
+            });
+            of_one_release(&results, releases.collect())
+        };
+        assert_eq!(shown(&["a", "b", "c"]), ["b0", "b1"]);
+        assert_eq!(shown(&["c", "a"]), ["c0", "c1"], "the first of those that are equal");
+        assert!(shown(&[]).is_empty());
     }
 
     #[test]
