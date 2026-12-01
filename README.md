@@ -19,13 +19,14 @@ The API is at <https://emuforge.org/hub/api/v1/emulators.json>.
 
 - **How far a title gets** is the furthest any of its runs got. Not every run
   measures its controls or has somebody who saw its game, so a later run
-  that says less does not lower it.
+  that says less does not lower it. When a release broke, only its newest run
+  counts, of that backend and kind of host.
 - **A title's pictures** are of one release: the one that got furthest, or else the
   first one of the newest batch. Releases mostly look the same.
-- **A title broke** when its newest run lost its picture or ended early, and
-  the run before it did not. Only runs of the same release, backend and
-  kind of host are compared. It is a reason to run the title again, not a
-  proof.
+- **A title broke** when the newest run of any of its releases lost its picture
+  or ended early, and the run before it did not. Only runs of the same release,
+  backend and kind of host are compared, and another release that still runs
+  does not hide it. It is a reason to run that release again, not a proof.
 
 ```
 tools/fetch.sh emuforge databases

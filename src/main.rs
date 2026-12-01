@@ -163,26 +163,35 @@ fn of_one_release(results: &[Found], releases: Vec<Release>) -> Vec<String> {
     best.map(|(_, pictures)| pictures).unwrap_or_default()
 }
 
-/// Whether the newest run did worse than the one before it of the same
-/// release, backend and kind of host. `results` has the newest first.
+/// The runs that can be compared with each other: those of one release, backend and kind of
+/// host. `results` has the newest first, and so does each group.
+fn alike(results: &[Found]) -> Vec<Vec<&Found>> {
+    let mut groups = BTreeMap::<_, Vec<&Found>>::new();
+    for r in results {
+        let key = (r.run.folder(), &r.run.backend, &r.host.os, &r.host.arch);
+        groups.entry(key).or_default().push(r);
+    }
+    groups.into_values().collect()
+}
+
+/// Whether the newest of runs that are alike did worse than the one before it.
+fn worse(runs: &[&Found]) -> bool {
+    matches!(runs, [newest, before, ..] if newest.run.broke_since(&before.run))
+}
+
+/// Whether any release of a title did worse in its newest run than in the one before, on the
+/// same backend and kind of host. Another release that still runs does not hide it.
 fn broke(results: &[Found]) -> bool {
-    let Some((newest, older)) = results.split_first() else { return false };
-    let before = older.iter().find(|r| {
-        r.run.folder() == newest.run.folder()
-            && r.run.backend == newest.run.backend
-            && (&r.host.os, &r.host.arch) == (&newest.host.os, &newest.host.arch)
-    });
-    before.is_some_and(|r| newest.run.broke_since(&r.run))
+    alike(results).iter().any(|runs| worse(runs))
 }
 
 /// How far a title gets: the furthest of its runs, since not every run
-/// measures its controls, or has somebody who saw its game. A title that
-/// broke is where its newest run says.
+/// measures its controls, or has somebody who saw its game. Of runs that are
+/// alike and got worse, only the newest counts.
 fn stage(results: &[Found]) -> Option<Stage> {
-    if broke(results) {
-        return results.first().map(|r| r.run.stage);
-    }
-    results.iter().map(|r| r.run.stage).max()
+    let groups = alike(results);
+    let counted = groups.iter().flat_map(|runs| if worse(runs) { &runs[..1] } else { &runs[..] });
+    counted.map(|r| r.run.stage).max()
 }
 
 #[cfg(test)]
@@ -238,6 +247,27 @@ mod tests {
         assert_eq!(stage(&[black, fine.clone()]), Some(Stage::Nothing));
         assert!(broke(&[fatal.clone(), fine.clone()]));
         assert!(!broke(&[fine, fatal.clone()]) && !broke(&[fatal]));
+    }
+
+    #[test]
+    fn a_release_that_broke_is_not_hidden_by_another_one_that_runs() {
+        let run = |release: &str, stage, outcome| {
+            let mut found = found(stage, outcome);
+            found.run.release = release.into();
+            found
+        };
+        let europe = run("europe", Stage::InGame, Outcome::Running);
+        let usa = run("usa", Stage::Playable, Outcome::Running);
+        let stops = run("usa", Stage::Picture, Outcome::Fatal);
+        // In either order, as a batch has both. What the others reached still counts.
+        for newest in [[europe.clone(), stops.clone()], [stops.clone(), europe.clone()]] {
+            let results = [&newest[..], &[europe.clone(), usa.clone()]].concat();
+            assert!(broke(&results));
+            assert_eq!(stage(&results), Some(Stage::InGame));
+        }
+        // It runs again in a later batch, and two releases are not compared with each other.
+        assert!(!broke(&[usa.clone(), europe.clone(), stops.clone(), usa]));
+        assert!(!broke(&[stops, europe]));
     }
 
     #[test]
