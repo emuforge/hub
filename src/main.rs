@@ -124,6 +124,9 @@ fn everything(db: &Database) -> Everything {
                 broke: broke(&results),
                 // The first one that the title's page shows.
                 picture: pictures.first().cloned(),
+                // A front end shows none of its pictures from anywhere when they may not be.
+                pictures: title.pictures,
+                date: results.first().map(|r| r.date.clone()),
             };
             let results = results.into_iter().take(RESULTS).collect();
             Detail { entry, known: title.known.clone(), pictures, results }

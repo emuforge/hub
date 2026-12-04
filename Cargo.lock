@@ -49,7 +49,7 @@ dependencies = [
 [[package]]
 name = "forge-lab"
 version = "0.1.0"
-source = "git+https://github.com/emuforge/forge?rev=082ff451c4c744c88e7a85ed3c4864eea5451f61#082ff451c4c744c88e7a85ed3c4864eea5451f61"
+source = "git+https://github.com/emuforge/forge?rev=016ad4dc30365d75fd7ac4a7afc0c7958981ff02#016ad4dc30365d75fd7ac4a7afc0c7958981ff02"
 dependencies = [
  "serde",
  "serde_json",
