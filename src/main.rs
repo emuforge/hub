@@ -8,7 +8,9 @@ use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
 
-use forge_lab::api::{Detail, Entry, Everything, Result as Found, Summary};
+mod docs;
+
+use forge_lab::api::{Detail, Entry, Everything, Result as Found, Status, Summary};
 use forge_lab::data::{self, Database};
 use forge_lab::report::{Stage, Who};
 use serde::Serialize;
@@ -66,11 +68,35 @@ fn run(databases: &Path, out: &Path) -> Result<String, String> {
     }
     write(&api.join("emulators.json"), &all.iter().map(|e| &e.summary).collect::<Vec<_>>())?;
     write(&api.join("site.json"), &all)?;
-    let index = "<!doctype html><meta charset=\"utf-8\"><title>emuforge hub</title><h1>emuforge hub</h1><p>Start with <a href=\"api/v1/emulators.json\">api/v1/emulators.json</a>. The files are described in <a href=\"https://github.com/emuforge/forge/blob/main/src/api.rs\">forge</a>.</p>";
-    fs::write(out.join("index.html"), index).map_err(|e| e.to_string())?;
     let titles: usize = all.iter().map(|e| e.titles.len()).sum();
+    let (date, time) = forge_lab::report::now();
+    let status = Status {
+        made: format!("{date}T{time}Z"),
+        emulators: all.len(),
+        titles,
+        batches: all.iter().map(|e| e.summary.batches).sum(),
+        updated: all.iter().filter_map(|e| e.summary.updated.clone()).max(),
+    };
+    write(&api.join("status.json"), &status)?;
+    let openapi = forge_lab::api::openapi(SERVER);
+    write(&api.join("openapi.json"), &openapi)?;
+    // A title with results, to link to a real file of each endpoint
+    let example = all.iter().find_map(|e| {
+        let t = e.titles.iter().find(|t| !t.results.is_empty())?;
+        Some((e.summary.emulator.id.clone(), t.entry.id.clone()))
+    });
+    let examples = |path: &str| {
+        example
+            .as_ref()
+            .map(|(emulator, id)| path.replace("{emulator}", emulator).replace("{id}", id))
+    };
+    let index = docs::page(&openapi, &status, &examples);
+    fs::write(out.join("index.html"), index).map_err(|e| e.to_string())?;
     Ok(format!("{} emulators, {titles} titles", all.len()))
 }
+
+/// Where the API is served.
+const SERVER: &str = "https://emuforge.org/hub/api/v1";
 
 fn write(path: &Path, value: &impl Serialize) -> Result<(), String> {
     let fail = |e: String| format!("{}: {e}", path.display());

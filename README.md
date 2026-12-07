@@ -5,7 +5,11 @@ fits with the other repositories is in
 [forge](https://github.com/emuforge/forge#how-it-fits-together), which has
 the API's format (`src/api.rs`).
 
-The API is at <https://emuforge.org/hub/api/v1/emulators.json>.
+The API is documented at <https://emuforge.org/hub/>: every endpoint, a real example of each, and
+every type, field by field. Programs read <https://emuforge.org/hub/api/v1/openapi.json>, and
+`status.json` says when the data was made. Both, and the page, are made from forge's types
+(`api::ENDPOINTS` and `api::openapi`, with forge's `schema` feature) each time the API is, so what
+is described is what is served (`src/docs.rs`).
 
 - **It finds the emulators.** A public repository named
   `<emulator>-compatibility` that has an `emulator.json` is one. There is no
