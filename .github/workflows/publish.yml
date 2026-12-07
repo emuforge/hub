@@ -1,12 +1,13 @@
-# Makes the API from every database and publishes it. Hourly, since a
-# repository's own token cannot start another's workflow; by hand to see a
-# merge at once.
+# Makes the API from every database and publishes it. Every 15 minutes, five
+# before the site's, since a repository's own token cannot start another's
+# workflow and GitHub leaves out most runs of a timer; by hand to see a merge at
+# once.
 name: Publish
 on:
   push:
     branches: [main]
   schedule:
-    - cron: "7 * * * *"
+    - cron: "2,17,32,47 * * * *"
   workflow_dispatch:
 permissions:
   contents: read

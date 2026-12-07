@@ -11,7 +11,8 @@ The API is at <https://emuforge.org/hub/api/v1/emulators.json>.
   `<emulator>-compatibility` that has an `emulator.json` is one. There is no
   list to keep.
 - **It keeps nothing.** Everything is made again from the databases each
-  time: hourly, on a push here, and when the workflow is run by hand.
+  time: every 15 minutes, five before the site, on a push here, and when the
+  workflow is run by hand.
 - **A bad database stops it.** What was published last stays until it is
   put right. A database's own check finds the same faults in a pull request.
 
