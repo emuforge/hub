@@ -11,6 +11,6 @@ publish = false
 all = { level = "deny", priority = -1 }
 
 [dependencies]
-forge-lab = { git = "https://github.com/emuforge/forge", rev = "016ad4dc30365d75fd7ac4a7afc0c7958981ff02" }
+forge-lab = { git = "https://github.com/emuforge/forge", rev = "ea024704a2b94a778c4f6192ee63a94cf53d778e" }
 serde = "1"
 serde_json = "1"
