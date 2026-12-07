@@ -10,7 +10,7 @@ use std::process::ExitCode;
 
 use forge_lab::api::{Detail, Entry, Everything, Result as Found, Summary};
 use forge_lab::data::{self, Database};
-use forge_lab::report::Stage;
+use forge_lab::report::{Stage, Who};
 use serde::Serialize;
 
 /// The most results shown of a title. All of them stay in the database.
@@ -177,9 +177,13 @@ fn alike(results: &[Found]) -> Vec<Vec<&Found>> {
     groups.into_values().collect()
 }
 
-/// Whether the newest of runs that are alike did worse than the one before it.
+/// Whether the newest of runs that are alike did worse than the one before it. **What a person
+/// played counts until a newer run proves that it broke:** no picture, or no longer running.
+/// A person's session that stopped after its game showed a picture proves nothing of the kind,
+/// as a person plays far longer than a sweep runs a game, and what they found is an issue.
 fn worse(runs: &[&Found]) -> bool {
-    matches!(runs, [newest, before, ..] if newest.run.broke_since(&before.run))
+    matches!(runs, [newest, before, ..] if newest.run.broke_since(&before.run)
+        && !(newest.run.method == Who::Person && newest.run.stage > Stage::Nothing))
 }
 
 /// Whether any release of a title did worse in its newest run than in the one before, on the
@@ -201,7 +205,7 @@ fn stage(results: &[Found]) -> Option<Stage> {
 mod tests {
     use super::*;
     use forge_lab::data::{Host, Run};
-    use forge_lab::report::{Outcome, Who};
+    use forge_lab::report::Outcome;
 
     fn found(stage: Stage, outcome: Outcome) -> Found {
         Found {
@@ -240,6 +244,32 @@ mod tests {
         assert_eq!(stage(&[sweep.clone(), agent.clone()]), Some(Stage::InGame));
         assert_eq!(stage(&[agent, sweep]), Some(Stage::InGame));
         assert_eq!(stage(&[]), None);
+    }
+
+    #[test]
+    fn what_a_person_played_counts_until_a_newer_run_proves_that_it_broke() {
+        let person = |stage, outcome| {
+            let mut found = found(stage, outcome);
+            (found.run.method, found.run.vouched) = (Who::Person, Some(Who::Person));
+            found
+        };
+        let played = person(Stage::Playable, Outcome::Running);
+        let sweep = found(Stage::Picture, Outcome::Running);
+        assert_eq!(stage(&[sweep.clone(), played.clone()]), Some(Stage::Playable));
+        assert!(!broke(&[sweep.clone(), played.clone()]));
+        // A sweep after it in which it stops, or shows nothing, proves that it broke.
+        for newer in
+            [found(Stage::Picture, Outcome::Fatal), found(Stage::Nothing, Outcome::Running)]
+        {
+            assert_eq!(stage(&[newer.clone(), played.clone()]), Some(newer.run.stage));
+            assert!(broke(&[newer, played.clone()]));
+        }
+        // A person who saw it stop after an hour of play did not see it break.
+        let stopped = person(Stage::InGame, Outcome::Fatal);
+        assert!(!broke(&[stopped.clone(), sweep.clone()]));
+        assert_eq!(stage(&[stopped, sweep.clone()]), Some(Stage::InGame));
+        // Nor one who saw no picture at all: that is a run that broke.
+        assert!(broke(&[person(Stage::Nothing, Outcome::Running), sweep]));
     }
 
     #[test]
