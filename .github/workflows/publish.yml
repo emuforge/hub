@@ -1,19 +1,24 @@
-# Makes the API from every database and publishes it. Every 15 minutes, five
-# before the site's, since a repository's own token cannot start another's
-# workflow and GitHub leaves out most runs of a timer; by hand to see a merge at
-# once.
+# Makes the API from every database and publishes it. Dispatched automatically
+# after a database updates its Pages (forge's database-media.yml), with an
+# hourly schedule as a safety net, and by hand whenever needed. When emulator
+# metadata changes (such as a new emulator), triggers the site's publish too.
 name: Publish
 on:
   push:
     branches: [main]
   schedule:
-    - cron: "2,17,32,47 * * * *"
+    - cron: "2 * * * *"
   workflow_dispatch:
+concurrency:
+  group: publish
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      emulators_changed: ${{ steps.diff.outputs.changed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -24,6 +29,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: tools/fetch.sh "$GITHUB_REPOSITORY_OWNER" databases
       - run: cargo run --release --locked -- databases site
+      - name: Check whether emulator metadata changed
+        id: diff
+        run: |
+          if curl -fsSL --proto '=https' --retry 3 -o prev-emulators.json "https://$GITHUB_REPOSITORY_OWNER.github.io/hub/api/v1/emulators.json" \
+            && jq -c '[.[].emulator]' prev-emulators.json > prev-meta.json \
+            && jq -c '[.[].emulator]' site/api/v1/emulators.json > next-meta.json \
+            && cmp -s prev-meta.json next-meta.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
       - run: du -sh site && find site -type f | wc -l
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
@@ -36,12 +52,48 @@ jobs:
       actions: read
       pages: write
       id-token: write
-    concurrency:
-      group: pages
-      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+  notify:
+    name: Trigger site publish
+    needs: [build, publish]
+    if: needs.build.outputs.emulators_changed == 'true'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Check publish app credentials
+        id: config
+        env:
+          APP_ID: ${{ secrets.EMUFORGE_PUBLISH_APP_ID }}
+          APP_KEY: ${{ secrets.EMUFORGE_PUBLISH_APP_KEY }}
+        run: |
+          if [ -n "$APP_ID" ] && [ -n "$APP_KEY" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Mint site publish token
+        id: token
+        if: steps.config.outputs.enabled == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.EMUFORGE_PUBLISH_APP_ID }}
+          private-key: ${{ secrets.EMUFORGE_PUBLISH_APP_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.repository_owner }}.github.io
+      - name: Trigger site publish
+        if: steps.token.outputs.token != ''
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          for attempt in 1 2 3; do
+            if gh workflow run publish.yml -R "$GITHUB_REPOSITORY_OWNER/$GITHUB_REPOSITORY_OWNER.github.io"; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::warning::Could not dispatch site publish; the scheduled run will catch up."
