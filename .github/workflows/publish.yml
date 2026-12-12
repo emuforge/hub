@@ -29,6 +29,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: tools/fetch.sh "$GITHUB_REPOSITORY_OWNER" databases
       - run: cargo run --release --locked -- databases site
+      - name: Build release manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/manifest.sh site/api/v1/emulators.json site/api/v1/manifest.json
       - name: Check whether emulator metadata changed
         id: diff
         run: |
