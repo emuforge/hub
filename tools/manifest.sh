@@ -24,7 +24,7 @@ fragment build on Release {
   createdAt
   isPrerelease
   isDraft
-  releaseAssets(first: 60) {
+  releaseAssets(first: 100) {
     nodes {
       name
       downloadUrl
@@ -91,6 +91,8 @@ classify_channel() {
       elif ($f | contains("-universal-macos")) then "macos-universal"
       elif ($f | contains("-arm64-macos")) then "macos-arm64"
       elif ($f | contains("-x86_64-macos")) then "macos-x86_64"
+      elif ($f | contains("-x86_64-linux-musl")) then "linux-x86_64-musl"
+      elif ($f | contains("-arm64-linux-musl")) or ($f | contains("-aarch64-linux-musl")) then "linux-arm64-musl"
       elif ($f | contains("-x86_64-linux-")) then "linux-x86_64"
       elif ($f | contains("-arm64-linux-")) or ($f | contains("-aarch64-linux-")) then "linux-arm64"
       elif ($f | contains("-arm64-android")) then "android-arm64"
@@ -102,7 +104,8 @@ classify_channel() {
       if ($f == "SHA256SUMS" or ($f | startswith("ci-report"))
           or ($f | endswith(".sha256")) or ($f | endswith(".sig"))
           or ($f | endswith(".idsig")) or ($f | endswith(".asc"))
-          or ($f | endswith("-linux-lab.tar.gz"))) then empty
+          or ($f | endswith("-linux-lab.tar.gz"))
+          or ($f | endswith("-linux-musl-lab.tar.gz"))) then empty
       else
         (if $is_fe then {kind: "frontend", capabilities: ["frontend"]}
          elif ($f | endswith("-core.zip")) then {kind: "core", capabilities: ["emuforge-c"]}
