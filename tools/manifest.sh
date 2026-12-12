@@ -55,15 +55,36 @@ fetch_sums() {
 }
 
 classify_channel() {
-  local raw_channel=$1 is_frontend=$2
+  local raw_channel=$1 is_frontend=$2 owner=$3 name=$4
   if [[ $raw_channel == null || -z $raw_channel ]]; then
     printf 'null\n'
     return 0
   fi
+  local tag has_forge_c=false
+  tag=$(jq -r '.tag' <<<"$raw_channel")
+  if [[ $is_frontend != true && -n $tag && $tag != null ]]; then
+    local cargo_toml
+    cargo_toml=$(gh api graphql \
+      -f query='query($owner: String!, $name: String!, $expr1: String!, $expr2: String!) {
+        repository(owner: $owner, name: $name) {
+          libretro: object(expression: $expr1) { ... on Blob { text } }
+          core: object(expression: $expr2) { ... on Blob { text } }
+        }
+      }' \
+      -f owner="$owner" \
+      -f name="$name" \
+      -f expr1="${tag}:apps/${name}-libretro/Cargo.toml" \
+      -f expr2="${tag}:apps/${name}-core/Cargo.toml" \
+      --jq '[.data.repository.libretro.text // "", .data.repository.core.text // ""] | join("\n")' \
+      < /dev/null 2>/dev/null || true)
+    if grep -q 'forge-c' <<<"$cargo_toml"; then
+      has_forge_c=true
+    fi
+  fi
   local sums_url sums_json
   sums_url=$(jq -r '.assets[] | select(.name == "SHA256SUMS") | .downloadUrl' <<<"$raw_channel" | head -n1)
   sums_json=$(fetch_sums "$sums_url")
-  jq -c --argjson sums "$sums_json" --argjson is_fe "$is_frontend" '
+  jq -c --argjson sums "$sums_json" --argjson is_fe "$is_frontend" --argjson has_fc "$has_forge_c" '
     def platform_of($f):
       if ($f | contains("-x86_64-windows")) then "windows-x86_64"
       elif ($f | contains("-arm64-windows")) then "windows-arm64"
@@ -85,7 +106,8 @@ classify_channel() {
       else
         (if $is_fe then {kind: "frontend", capabilities: ["frontend"]}
          elif ($f | endswith("-core.zip")) then {kind: "core", capabilities: ["emuforge-c"]}
-         elif ($f | endswith("-libretro.zip")) then {kind: "core", capabilities: ["emuforge-c", "libretro"]}
+         elif ($f | endswith("-libretro.zip")) then
+           {kind: "core", capabilities: (if $has_fc then ["emuforge-c", "libretro"] else ["libretro"] end)}
          elif ($f | endswith("-wasm32.zip")) then {kind: "wasm", capabilities: ["wasm"]}
          else {kind: "standalone", capabilities: ["standalone"]} end) as $meta |
         {
@@ -122,8 +144,8 @@ fetch_repo_channels() {
       select(.isPrerelease and (.isDraft | not) and (.releaseAssets.nodes | length > 0)) |
       {tag: .tagName, date: .createdAt[:10], assets: .releaseAssets.nodes}) // null
   ' <<<"$raw")
-  stable_json=$(classify_channel "$stable_raw" "$is_frontend")
-  nightly_json=$(classify_channel "$nightly_raw" "$is_frontend")
+  stable_json=$(classify_channel "$stable_raw" "$is_frontend" "$owner" "$name")
+  nightly_json=$(classify_channel "$nightly_raw" "$is_frontend" "$owner" "$name")
   jq -cn --argjson s "$stable_json" --argjson n "$nightly_json" '{stable: $s, nightly: $n}'
 }
 
