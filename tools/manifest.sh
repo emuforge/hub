@@ -78,7 +78,7 @@ classify_channel() {
 
     def classify_asset($a):
       ($a.name) as $f |
-      if ($f == "SHA256SUMS" or $f == "ci-report.json"
+      if ($f == "SHA256SUMS" or ($f | startswith("ci-report"))
           or ($f | endswith(".sha256")) or ($f | endswith(".sig"))
           or ($f | endswith(".idsig")) or ($f | endswith(".asc"))
           or ($f | endswith("-linux-lab.tar.gz"))) then empty
@@ -130,35 +130,36 @@ fetch_repo_channels() {
 owner=$(jq -r '.[0].emulator.source // "emuforge/frontend"' "$emulators_json")
 owner=${owner%%/*}
 
-frontend_channels=$(fetch_repo_channels "$owner/frontend" true)
+tmp_dir=$(mktemp -d)
+trap 'rm -rf "$tmp_dir"' EXIT
 
-emulators_list=$(
-  jq -r '.[].emulator | [.id, .system, .system_name, .about, .source] | @tsv' "$emulators_json" |
-  while IFS=$'\t' read -r id system system_name about source; do
-    [[ -n $id ]] || continue
-    channels=$(fetch_repo_channels "$source" false)
-    jq -cn \
-      --arg id "$id" \
-      --arg system "$system" \
-      --arg system_name "$system_name" \
-      --arg about "$about" \
-      --arg source "$source" \
-      --argjson channels "$channels" \
-      '{id: $id, system: $system, system_name: $system_name, about: $about, source: $source, channels: $channels}'
-  done | jq -s '.'
-)
+fetch_repo_channels "$owner/frontend" true > "$tmp_dir/frontend.json"
+
+jq -r '.[].emulator | [.id, .system, .system_name, .about, .source] | @tsv' "$emulators_json" |
+while IFS=$'\t' read -r id system system_name about source; do
+  [[ -n $id ]] || continue
+  fetch_repo_channels "$source" false > "$tmp_dir/channels.json"
+  jq -cn \
+    --arg id "$id" \
+    --arg system "$system" \
+    --arg system_name "$system_name" \
+    --arg about "$about" \
+    --arg source "$source" \
+    --slurpfile channels "$tmp_dir/channels.json" \
+    '{id: $id, system: $system, system_name: $system_name, about: $about, source: $source, channels: $channels[0]}'
+done | jq -s '.' > "$tmp_dir/emulators.json"
 
 generated=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 jq -n \
   --arg generated "$generated" \
   --arg fe_source "$owner/frontend" \
-  --argjson fe_channels "$frontend_channels" \
-  --argjson emulators "$emulators_list" \
+  --slurpfile fe_channels "$tmp_dir/frontend.json" \
+  --slurpfile emulators "$tmp_dir/emulators.json" \
   '{
     schema: 1,
     generated: $generated,
-    frontend: ({source: $fe_source} + $fe_channels),
-    emulators: $emulators
+    frontend: ({source: $fe_source} + $fe_channels[0]),
+    emulators: $emulators[0]
   }' > "$out_json"
 
 jq -r '.emulators[] | "\(.id): stable=\(.channels.stable.tag // "none") nightly=\(.channels.nightly.tag // "none")"' "$out_json"
