@@ -221,8 +221,7 @@ pub fn page(openapi: &Value, status: &Status, examples: &dyn Fn(&str) -> Option<
          <title>Hub API | emuforge</title>\n<meta name=\"description\" content=\"emuforge's API: what its emulators do with games, as static JSON.\">\n\
          <link rel=\"stylesheet\" href=\"/assets/site.css\">\n<link rel=\"icon\" href=\"/assets/emuforge-icon.svg\" type=\"image/svg+xml\">\n\
          <header class=\"w top\"><a href=\"/\"><picture><source srcset=\"/assets/emuforge-text.svg\" media=\"(prefers-color-scheme: dark)\"><img src=\"/assets/emuforge-text-light.svg\" alt=\"emuforge\" width=\"160\" height=\"40\"></picture></a>\
-         <nav aria-label=\"Site\"><a href=\"/#start\">Get started</a><a href=\"/play/\">Play and report</a><a href=\"/#emulators\">Emulators</a><a href=\"https://github.com/emuforge\">GitHub</a><a href=\"/hub/\" aria-current=\"page\">Hub API</a></nav>\
-         <a class=\"discord-btn discord-top\" href=\"https://discord.gg/hC8Cc9KpP\" aria-label=\"Join the emuforge Discord server\"><span class=\"discord-mark\"><img class=\"discord-rest\" src=\"/assets/discord-logo-light.svg\" alt=\"Discord\" width=\"138\" height=\"20\"><img class=\"discord-hover\" src=\"/assets/discord-logo-blurple.svg\" alt=\"\" width=\"138\" height=\"20\" aria-hidden=\"true\"></span></a></header>\n\
+         <nav aria-label=\"Site\"><a href=\"/#start\">Get started</a><a href=\"/play/\">Play and report</a><a href=\"/#emulators\">Emulators</a><a href=\"https://github.com/emuforge\">GitHub</a><a href=\"/hub/\" aria-current=\"page\">Hub API</a></nav></header>\n\
          <main class=\"w\">{main}</main>\n<footer><div class=\"w\">The hub is made by <a href=\"https://github.com/emuforge/hub\">emuforge/hub</a> from the emulators' compatibility databases.</div></footer>\n</html>\n"
     )
 }
@@ -257,9 +256,6 @@ mod tests {
         assert!(html.contains("<td><code>in-game</code>"), "a stage's values are listed");
         assert!(html.contains("Made 2026-12-07 01:02:03 UTC"));
         assert!(html.contains("<a href=\"/hub/\" aria-current=\"page\">Hub API</a>"));
-        assert!(html.contains(
-            "<a class=\"discord-btn discord-top\" href=\"https://discord.gg/hC8Cc9KpP\" aria-label=\"Join the emuforge Discord server\">"
-        ));
         assert!(!html.contains("[`"), "Rust's links are taken out");
         assert!(!html.contains("crate::"), "and their paths");
         assert!(!html.contains("<td>any"), "every field has a type");
