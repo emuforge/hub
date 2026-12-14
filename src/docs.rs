@@ -222,7 +222,7 @@ pub fn page(openapi: &Value, status: &Status, examples: &dyn Fn(&str) -> Option<
          <link rel=\"stylesheet\" href=\"/assets/site.css\">\n<link rel=\"icon\" href=\"/assets/emuforge-icon.svg\" type=\"image/svg+xml\">\n\
          <header class=\"w top\"><a href=\"/\"><picture><source srcset=\"/assets/emuforge-text.svg\" media=\"(prefers-color-scheme: dark)\"><img src=\"/assets/emuforge-text-light.svg\" alt=\"emuforge\" width=\"160\" height=\"40\"></picture></a>\
          <nav aria-label=\"Site\"><a href=\"/#start\">Get started</a><a href=\"/play/\">Play and report</a><a href=\"/#emulators\">Emulators</a><a href=\"https://github.com/emuforge\">GitHub</a><a href=\"/hub/\" aria-current=\"page\">Hub API</a></nav>\
-         <a class=\"discord-btn discord-top\" href=\"https://discord.gg/hC8Cc9KpP\"><svg class=\"discord-icon\" viewBox=\"0 0 127.14 96.36\" width=\"18\" height=\"14\" aria-hidden=\"true\"><path fill=\"currentColor\" d=\"M107.7,8.07A105.15,105.15,0,0,0,81.47,0a72.06,72.06,0,0,0-3.36,6.83A97.68,97.68,0,0,0,49,6.83,72.37,72.37,0,0,0,45.64,0,105.89,105.89,0,0,0,19.39,8.09C2.79,32.65-1.71,56.6.54,80.21h0A105.73,105.73,0,0,0,32.71,96.36,77.7,77.7,0,0,0,39.6,85.25a68.42,68.42,0,0,1-10.85-5.18c.91-.66,1.8-1.34,2.66-2a75.57,75.57,0,0,0,64.32,0c.87.71,1.76,1.39,2.66,2a68.68,68.68,0,0,1-10.87,5.19,77,77,0,0,0,6.89,11.1A105.25,105.25,0,0,0,126.6,80.22h0C129.24,52.84,122.09,29.11,107.7,8.07ZM42.45,65.69C36.18,65.69,31,60,31,53s5-12.74,11.43-12.74S54,46,53.89,53,48.84,65.69,42.45,65.69Zm42.24,0C78.41,65.69,73.25,60,73.25,53s5-12.74,11.44-12.74S96.23,46,96.12,53,91.08,65.69,84.69,65.69Z\"/></svg>Discord</a></header>\n\
+         <a class=\"discord-btn discord-top\" href=\"https://discord.gg/hC8Cc9KpP\" aria-label=\"Join the emuforge Discord server\"><span class=\"discord-mark\"><img class=\"discord-rest\" src=\"/assets/discord-logo-light.svg\" alt=\"Discord\" width=\"138\" height=\"20\"><img class=\"discord-hover\" src=\"/assets/discord-logo-blurple.svg\" alt=\"\" width=\"138\" height=\"20\" aria-hidden=\"true\"></span></a></header>\n\
          <main class=\"w\">{main}</main>\n<footer><div class=\"w\">The hub is made by <a href=\"https://github.com/emuforge/hub\">emuforge/hub</a> from the emulators' compatibility databases.</div></footer>\n</html>\n"
     )
 }
@@ -258,7 +258,7 @@ mod tests {
         assert!(html.contains("Made 2026-12-07 01:02:03 UTC"));
         assert!(html.contains("<a href=\"/hub/\" aria-current=\"page\">Hub API</a>"));
         assert!(html.contains(
-            "<a class=\"discord-btn discord-top\" href=\"https://discord.gg/hC8Cc9KpP\">"
+            "<a class=\"discord-btn discord-top\" href=\"https://discord.gg/hC8Cc9KpP\" aria-label=\"Join the emuforge Discord server\">"
         ));
         assert!(!html.contains("[`"), "Rust's links are taken out");
         assert!(!html.contains("crate::"), "and their paths");
