@@ -96,6 +96,7 @@ classify_channel() {
       elif ($f | contains("-x86_64-linux-")) then "linux-x86_64"
       elif ($f | contains("-arm64-linux-")) or ($f | contains("-aarch64-linux-")) then "linux-arm64"
       elif ($f | contains("-arm64-android")) then "android-arm64"
+      elif ($f | contains("-arm64-ios")) then "ios-arm64"
       elif ($f | endswith("-wasm32.zip")) then "wasm32"
       else "other" end;
 
